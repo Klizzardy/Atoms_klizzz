@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#08090c">
+  <title>Atoms 工作台 · 一句话生成网页应用</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="static/kamea-favicon.png">
+  <script>
+    (() => {
+      try {
+        const saved = localStorage.getItem("atmos:theme");
+        const theme = saved === "light" || saved === "dark"
+          ? saved
+          : (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.style.colorScheme = theme;
+      } catch (e) {
+        document.documentElement.dataset.theme = "dark";
+        document.documentElement.style.colorScheme = "dark";
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="static/style.css?v=20261202x">
+</head>
+<body>
+  <div class="scene" aria-hidden="true"></div>
+  <header class="appbar">
+    <div class="appbar-start">
+      <button id="railToggle" class="icon-btn rail-toggle" aria-label="切换应用列表" aria-expanded="true">
+        <span class="rail-icon"><i></i><i></i><i></i></span>
+      </button>
+      <div class="brand">
+        <img class="logo" src="static/kamea-favicon.png" width="24" height="24" alt="">
+        <span class="brand-name">Atoms</span>
+        <span id="currentProjectName" class="current-project hidden"></span>
+      </div>
+    </div>
+
+    <nav class="mode-switch" role="tablist" aria-label="视图切换">
+      <button class="mode-btn active" data-mode="chat" role="tab" aria-selected="true">对话</button>
+      <button class="mode-btn" data-mode="preview" role="tab" aria-selected="false">预览</button>
+    </nav>
+
+    <div class="appbar-end">
+      <span id="connState" class="conn"><i></i>已连接</span>
+      <button id="themeToggle" class="icon-btn theme-toggle" type="button"
+        aria-label="切换到浅色主题" title="切换到浅色主题">
+        <span class="theme-icon theme-sun" aria-hidden="true">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"
+            stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="8" cy="8" r="2.7"/>
+            <path d="M8 1.6v1.4M8 13v1.4M1.6 8h1.4M13 8h1.4M3.5 3.5l1 1M11.5 11.5l1 1M12.5 3.5l-1 1M4.5 11.5l-1 1"/>
+          </svg>
+        </span>
+        <span class="theme-icon theme-moon" aria-hidden="true">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"
+            stroke-linecap="round" stroke-linejoin="round">
+            <path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8Z"/>
+          </svg>
+        </span>
+      </button>
+      <button id="inviteBtn" class="btn ghost small invite-btn" type="button"
+        title="输入邀请码解锁不限次生成">匿名体验</button>
+      <button id="newProjectBtn" class="btn primary small">+ 新建</button>
+    </div>
+  </header>
+
+  <div class="workspace" id="workspace">
+    <aside class="rail" id="projectRail" aria-label="我的应用">
+      <div class="rail-head">
+        <span>我的应用</span>
+        <span id="projectCount" class="count"></span>
+        <button id="inviteBtnRail" class="rail-invite" type="button" title="输入邀请码">邀请</button>
+      </div>
+      <ul id="projectList" class="project-list"></ul>
+      <div id="projectEmpty" class="rail-empty">
+        <p>还没有应用</p>
+        <p class="muted">点右上角「+ 新建」，用一段话描述它。</p>
+      </div>
+    </aside>
+    <div id="railResizer" class="rail-resizer" role="separator"
+      aria-orientation="vertical" aria-label="调整应用列表宽度" tabindex="0"></div>
+    <div id="railScrim" class="scrim hidden"></div>
+
+    <main class="main">
+      <!-- 对话 -->
+      <section id="chatView" class="view chat-view" aria-label="对话">
+        <section class="home-view hidden" id="homeView" aria-labelledby="homeTitle">
+          <h1 id="homeTitle">你想做什么应用？</h1>
+          <div id="homeChat" class="home-chat hidden"></div>
+          <div id="homeComposerSlot"></div>
+          <div class="home-examples">
+            <h2>从示例开始</h2>
+            <ul id="homeExamples"></ul>
+          </div>
+          <div class="home-recent hidden" id="homeRecent">
+            <h2>最近应用</h2>
+            <ul id="homeProjects"></ul>
+          </div>
+        </section>
+        <div class="feed-scroll" id="feedScroll">
+          <div id="chatFeed" class="feed"></div>
+        </div>
+        <button id="scrollBottomBtn" class="scroll-bottom hidden" aria-label="回到最新消息">↓</button>
+
+        <div class="composer-dock" id="composerDock">
+          <div id="queueWrap" class="queue hidden">
+            <div class="queue-head"><span>待发送</span><span id="queueCount" class="muted"></span></div>
+            <ul id="queueList" class="queue-list"></ul>
+          </div>
+          <div class="composer" id="composer">
+            <textarea id="promptInput" rows="1" aria-label="输入需求"
+              placeholder="描述你想做的应用，或继续修改当前版本…"></textarea>
+            <div class="composer-row">
+              <div class="composer-tools">
+                <label id="baseVersionLabel" class="base-label hidden" for="baseVersionSelect">修改基线</label>
+                <select id="baseVersionSelect" class="base-select" aria-label="基于哪个版本修改" disabled></select>
+              </div>
+              <div class="composer-actions">
+                <span id="composerHint" class="hint"></span>
+                <button id="sendBtn" class="send-btn" aria-label="发送" disabled>↑</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div id="mainSplitter" class="splitter" role="separator"
+        aria-orientation="vertical" aria-label="调整对话和预览宽度" tabindex="0"></div>
+
+      <!-- 预览 -->
+      <section id="previewView" class="view preview-view hidden" aria-label="预览">
+        <div class="viewer-toolbar">
+          <div class="viewer-tabs" role="group" aria-label="预览与版本">
+            <button class="vtab active" data-tab="preview" aria-pressed="true">预览</button>
+            <button class="vtab" data-tab="source" aria-pressed="false">源码</button>
+            <button id="historyBtn" class="vtab history-tab" type="button" disabled
+              aria-label="版本历史">
+              <span class="history-icon" aria-hidden="true">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="8" cy="8" r="5.6"/><path d="M8 4.8V8l2.3 1.4"/>
+                </svg>
+              </span>
+              <span class="history-text">版本</span>
+            </button>
+          </div>
+          <div class="viewer-controls">
+            <strong id="previewVersionLabel" class="viewer-label"></strong>
+            <span id="currentVersionLabel" class="viewer-current"></span>
+            <span id="sourceLineCount" class="viewer-current hidden"></span>
+          </div>
+          <div class="viewer-actions">
+            <button id="previewDiagnosticsBtn" class="tool-btn hidden" type="button">预览错误</button>
+            <button id="copySourceBtn" class="tool-btn hidden" type="button"
+              title="复制当前版本的全部源码">复制源码</button>
+            <button id="restoreBtn" class="tool-btn" disabled>设为当前</button>
+            <details id="viewerMenu" class="viewer-menu hidden">
+              <summary class="tool-btn">更多</summary>
+              <div class="viewer-menu-items">
+                <button id="refreshBtn" class="tool-btn" disabled>刷新预览</button>
+                <button id="deviceBtn" class="tool-btn" aria-pressed="false" disabled>手机预览</button>
+                <a id="openTabBtn" class="tool-btn" target="_blank" rel="noopener noreferrer" aria-disabled="true">在新标签页打开</a>
+                <button id="downloadBtn" class="tool-btn" disabled>下载 HTML</button>
+              </div>
+            </details>
+          </div>
+        </div>
+        <div class="viewer-body" id="viewerBody">
+          <div id="viewerEmpty" class="viewer-empty">
+            <p class="viewer-empty-title">还没有可预览的版本</p>
+            <p class="muted">在对话里发一条需求，生成完成后会自动出现在这里。</p>
+          </div>
+          <div id="previewShell" class="preview-shell hidden">
+            <iframe id="previewFrame" class="preview-frame"
+              sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads"
+              title="应用预览"></iframe>
+          </div>
+          <pre id="sourceView" class="source hidden"><code id="sourceCode"></code></pre>
+        </div>
+        <footer class="viewer-footer">
+          <span id="stageJobStatus" class="stage-status" role="status"></span>
+          <button id="viewerStop" class="tool-btn hidden" type="button">停止生成</button>
+          <span id="stageFootNote" class="muted"></span>
+        </footer>
+      </section>
+    </main>
+
+    <aside id="historyDrawer" class="drawer" aria-label="版本历史" aria-hidden="true">
+      <div class="drawer-head">
+        <h2>版本历史</h2>
+        <button id="favoritesFilter" class="tool-btn" type="button" aria-pressed="false">仅看收藏</button>
+        <button id="drawerClose" class="icon-btn" aria-label="关闭版本历史">×</button>
+      </div>
+      <div class="drawer-body">
+        <ul id="versionList" class="version-list"></ul>
+        <p id="versionEmpty" class="empty small muted">生成成功后，每个版本都会留在这里。</p>
+      </div>
+    </aside>
+    <div id="drawerScrim" class="scrim hidden"></div>
+  </div>
+
+  <dialog id="diffDialog" class="diff-dialog" aria-labelledby="diffTitle">
+    <form method="dialog" class="modal-head">
+      <h2 id="diffTitle">版本对比</h2>
+      <button class="icon-btn" aria-label="关闭版本对比" autofocus>×</button>
+    </form>
+    <p id="diffStatus" class="muted" role="status"></p>
+    <pre id="diffLines" class="diff-lines hidden" tabindex="0" aria-label="源码差异"></pre>
+  </dialog>
+  <dialog id="versionEditor" class="diff-dialog replace-dialog" aria-labelledby="versionEditorTitle">
+    <form id="versionEditorForm">
+      <div class="modal-head">
+        <h2 id="versionEditorTitle"></h2>
+        <button id="versionEditorClose" type="button" class="icon-btn" aria-label="关闭">×</button>
+      </div>
+      <div id="versionNoteField">
+        <label for="versionNote">版本备注（最多 1000 字）</label>
+        <textarea id="versionNote" rows="5" placeholder="例如：出发前确认版"></textarea>
+      </div>
+      <div id="versionCopyField">
+        <label for="versionCopyName">副本名称</label>
+        <input id="versionCopyName" type="text" autocomplete="off">
+        <p class="muted">选中的版本会成为副本的 v1。</p>
+      </div>
+      <p id="versionEditorStatus" class="muted" role="status"></p>
+      <div class="replace-actions">
+        <button id="versionEditorSubmit" class="btn primary" type="submit"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="replaceDialog" class="diff-dialog replace-dialog" aria-labelledby="replaceTitle">
+    <form id="replaceForm">
+      <div class="modal-head">
+        <h2 id="replaceTitle">编辑需求并重发</h2>
+        <button id="replaceClose" type="button" class="icon-btn" aria-label="关闭">×</button>
+      </div>
+      <label for="replacePrompt">替换需求</label>
+      <textarea id="replacePrompt" rows="6" required autofocus></textarea>
+      <label for="replaceBase">基线版本</label>
+      <select id="replaceBase"></select>
+      <p class="muted">旧任务结束后，会按此需求开始新一轮生成。</p>
+      <p id="replaceStatus" role="status" class="muted"></p>
+      <div class="replace-actions">
+        <button id="replaceKeep" class="tool-btn" type="button">带回输入框</button>
+        <button id="replaceSubmit" class="tool-btn" type="submit">停止并重发</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="inviteDialog" class="diff-dialog invite-dialog" aria-labelledby="inviteTitle">
+    <form id="inviteForm">
+      <div class="modal-head">
+        <h2 id="inviteTitle">输入邀请码</h2>
+        <button id="inviteClose" type="button" class="icon-btn" aria-label="关闭">×</button>
+      </div>
+      <p class="muted">有邀请码可以解锁不限次生成；没有也可以少量体验。</p>
+      <div class="invite-row">
+        <input id="inviteInput" type="text" autocomplete="off" spellcheck="false"
+          autocapitalize="off" placeholder="例如 a1b2-c3d4-e5f6-7890-abcd-ef12" />
+        <button id="inviteSubmit" class="btn primary" type="submit">解锁</button>
+      </div>
+      <p id="inviteStatus" class="muted" role="status"></p>
+    </form>
+  </dialog>
+  <div id="toast" class="toast hidden" role="status"></div>
+  <dialog id="previewDiagnostics" class="diff-dialog diagnostics-dialog" aria-labelledby="diagnosticsTitle">
+    <form method="dialog" class="modal-head">
+      <h2 id="diagnosticsTitle">预览错误</h2>
+      <button class="icon-btn" aria-label="关闭预览错误" autofocus>×</button>
+    </form>
+    <p id="diagnosticsEmpty" class="muted">本次预览尚未捕获运行错误。</p>
+    <ul id="diagnosticsList" class="diagnostics-list"></ul>
+  </dialog>
+  <script src="static/app.js?v=20261202w"></script>
+  <script src="static/glass-lens.js?v=20261202t"></script>
+</body>
+</html>
